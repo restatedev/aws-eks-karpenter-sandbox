@@ -135,3 +135,47 @@ resource "aws_eks_addon" "snapshot_controller" {
     kubectl_manifest.karpenter_nodepool_default,
   ]
 }
+
+// gp3 performance tiers that a PVC can name in volumeAttributesClassName. The
+// names and values must match AWS_GP3_TIERS in restate-cloud's
+// src/common/region-storage.ts: the control plane accepts any name on that
+// list, and a volume that names a class missing here never gets modified.
+// A tier needs a volume of at least IOPS / 500 GiB, EBS's gp3 IOPS-to-size
+// ratio. gp3-20k-600 matches a Graviton 4xlarge's EBS baseline.
+//
+// The chart has no values for these classes. Its csi-provisioner and
+// csi-resizer sidecars enable VolumeAttributesClass by default, which needs
+// Kubernetes 1.34 or later.
+locals {
+  gp3_vacs = {
+    "gp3-6k-250"   = { iops = "6000", throughput = "250" }
+    "gp3-12k-500"  = { iops = "12000", throughput = "500" }
+    "gp3-20k-600"  = { iops = "20000", throughput = "600" }
+    "gp3-40k-1000" = { iops = "40000", throughput = "1000" }
+    "gp3-80k-2000" = { iops = "80000", throughput = "2000" }
+  }
+}
+
+resource "kubectl_manifest" "gp3_vac" {
+  for_each = local.gp3_vacs
+
+  provider = kubectl.main
+
+  yaml_body = yamlencode({
+    apiVersion = "storage.k8s.io/v1"
+    kind       = "VolumeAttributesClass"
+    metadata = {
+      name = each.key
+    }
+    driverName = "ebs.csi.aws.com"
+    parameters = {
+      iops       = each.value.iops
+      throughput = each.value.throughput
+    }
+  })
+
+  depends_on = [
+    module.eks,
+    resource.aws_security_group_rule.runner_cluster_access,
+  ]
+}
