@@ -15,8 +15,8 @@ jobs:
     name: Terraform
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@v4.4.0
+      - uses: hashicorp/setup-terraform@v3.1.2
       - name: Format check
         run: terraform fmt -check -recursive -diff .
       - name: Validate
